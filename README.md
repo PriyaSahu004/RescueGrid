@@ -1,30 +1,110 @@
-# RescueGrid
+# RescueGrid 🚨
+### When emergencies collide, resources must think faster.
 
-**Tagline:** *When emergencies collide, resources must think faster.*
+**RescueGrid is an AI-assisted emergency resource coordination simulator that assesses incidents, prioritizes emergencies, allocates compatible resources, and adapts when unexpected failures occur.**
 
-RescueGrid is an autonomous emergency resource coordination **simulator** built with Next.js (App Router), TypeScript (strict mode), Tailwind CSS, Zod, Vitest, and the Google Gen AI SDK (`@google/genai`).
+It demonstrates how a multi-agent system can coordinate emergency response through structured decisions, callable tools, resource allocation, failure simulation, and recovery workflows.
 
-> **Educational Simulation Notice:** RescueGrid is an educational multi-agent simulation, **not** a real emergency dispatch system.
+> **Important:** RescueGrid is an educational simulation, not a real emergency dispatch system.
 
----
-
-## Architecture Overview
-
-RescueGrid separates UI, orchestration, specialized agents, validation, and server-side AI integration into clean modules:
-
-- **Central Orchestrator (`src/services/orchestrator.ts`)**: Executes the deterministic 11-step workflow (`loadInitialScenario`, `runAutonomousAllocationWorkflow`, `introduceCriticalIncidentWorkflow`, `simulateResourceFailureWorkflow`, `runRecoveryWorkflow`) using real callable tools and records an auditable timeline.
-- **Agent 1 — Incident Assessment Agent (`src/agents/incidentAssessmentAgent.ts`)**: Interprets structured or natural-language emergency reports into `Fire`, `Medical`, `Flood`, or `Road accident` categories, extracts sector coordinates, determines severity, identifies required capabilities, and validates every output with Zod. Includes a deterministic NLP fallback when Gemini is unavailable.
-- **Agent 2 — Resource Monitoring Agent (`src/agents/resourceMonitoringAgent.ts`)**: Tracks resource IDs, types, capabilities, simulated coordinates, live availability (`available`, `assigned`, `unavailable`), active assignments, and simulated unit failures.
-- **Agent 3 — Resource Allocation Agent (`src/agents/resourceAllocationAgent.ts`)**: Computes deterministic incident priorities and runs a greedy priority-based assignment algorithm respecting capability compatibility, single-assignment exclusivity, distance penalties, and partial coverage. Measures execution duration with `performance.now()`.
-- **Agent 4 — Recovery Agent (`src/agents/recoveryAgent.ts`)**: Detects new critical incidents and resource failures, detaches broken allocations, preserves feasible existing assignments, selectively preempts lower-priority units when a Critical incident has unmet needs and no free compatible unit exists, and reports unresolved shortages.
-- **Verification Engine (`src/services/verificationService.ts`)**: Audits every allocation plan for duplicate resource assignments, unavailable resources, capability mismatches, coverage status (`Uncovered`, `Partial`, `Covered`), and remaining shortages. Never marks a state valid if any constraint fails.
-- **Server-Side Gemini Service (`src/services/geminiService.ts` + `src/app/api/assess-incident/route.ts`)**: Uses `@google/genai` (`gemini-3.5-flash-lite`) with structured JSON output (`responseSchema`) strictly on the server, validated with Zod (`GeminiAssessmentSchema` + `IncidentInputSchema`), and falls back deterministically (`deterministicAssessReport`) if `GEMINI_API_KEY` is absent, a placeholder, or if an API/validation error occurs.
+**Live Demo:** https://rescuegrid-pi.vercel.app/  
+**GitHub Repository:** https://github.com/PriyaSahu004/RescueGrid
 
 ---
 
-## Callable Application Tools (`src/services/tools.ts`)
+## 🎯 Problem
 
-All 11 tools modify or inspect real in-memory simulation state and record structured entries (`agentName`, `actionName`, `inputSummary`, `decision`, `result`, `success`, `timestamp`, `durationMs`) in the decision timeline:
+During emergencies, multiple incidents can compete for limited resources. A response system must consider:
+
+- Which incident needs attention first?
+- Which available resources have the required capabilities?
+- How should resources be assigned without duplicate allocation?
+- What happens when an assigned resource becomes unavailable?
+- How can the system recover while keeping critical incidents prioritized?
+
+RescueGrid explores these problems through an autonomous, multi-step coordination workflow.
+
+## 💡 Solution
+
+RescueGrid combines Gemini-powered incident interpretation with deterministic resource-management algorithms.
+
+Its workflow can:
+
+1. Interpret an emergency report.
+2. Identify the incident category, location, severity, and required capabilities.
+3. Prioritize active incidents.
+4. Allocate compatible resources.
+5. Detect resource failures and newly registered critical incidents.
+6. Reassign resources and recover from disruptions.
+7. Verify allocations and record decisions in an activity timeline.
+
+The application uses a hybrid approach: Gemini assists with incident interpretation, while deterministic algorithms handle prioritization, allocation, and recovery.
+
+## 🏗️ Multi-Agent Architecture
+
+| Component | Responsibility |
+|---|---|
+| Incident Assessment Agent | Interprets natural-language or structured reports and identifies incident details. |
+| Resource Monitoring Agent | Tracks resource availability, capabilities, assignments, and simulated failures. |
+| Resource Allocation Agent | Prioritizes incidents and assigns compatible resources. |
+| Recovery Agent | Responds to new critical incidents and resource failures by adapting existing assignments. |
+| Verification Engine | Checks allocation validity, compatibility, duplicate assignments, coverage, and shortages. |
+| Central Orchestrator | Coordinates the multi-step workflow and records agent activity. |
+
+### Architecture Highlights
+
+- **Central Orchestrator:** `src/services/orchestrator.ts`
+- **Incident Assessment:** `src/agents/incidentAssessmentAgent.ts`
+- **Resource Monitoring:** `src/agents/resourceMonitoringAgent.ts`
+- **Resource Allocation:** `src/agents/resourceAllocationAgent.ts`
+- **Recovery:** `src/agents/recoveryAgent.ts`
+- **Verification:** `src/services/verificationService.ts`
+- **Gemini Integration:** `src/services/geminiService.ts`
+
+## 🔄 Autonomous Workflow
+
+The orchestrator coordinates the simulation through these stages:
+
+1. Load the initial emergency scenario.
+2. Assess active incidents.
+3. Monitor available resources.
+4. Calculate incident priorities.
+5. Allocate compatible resources.
+6. Verify allocation constraints.
+7. Register a new critical incident.
+8. Re-evaluate allocation priorities.
+9. Simulate a resource failure.
+10. Detect broken assignments and recover.
+11. Verify the updated allocation plan.
+
+The workflow demonstrates how the system responds to changing conditions rather than simply generating a static recommendation.
+
+## 🧠 Resource Allocation Logic
+
+RescueGrid uses a deterministic greedy priority-based allocation algorithm.
+
+Its decisions consider:
+
+- Incident severity and priority.
+- Required resource capabilities.
+- Resource compatibility.
+- Simulated distance.
+- Reassignment cost.
+- Resource availability.
+
+### Allocation Constraints
+
+- An exclusive resource can have at most one active assignment.
+- Unavailable resources are rejected.
+- Incompatible resources are rejected.
+- Partial allocations are represented explicitly.
+- Unmet resource requirements remain visible.
+
+**Note:** The greedy algorithm is designed for this simulation and does not claim to produce a globally optimal assignment.
+
+## 🛠️ Callable Application Tools
+
+RescueGrid provides 11 callable application tools:
 
 1. `getActiveIncidents()`
 2. `getAvailableResources()`
@@ -38,79 +118,127 @@ All 11 tools modify or inspect real in-memory simulation state and record struct
 10. `verifyAllocations()`
 11. `getAgentActivity()`
 
----
+These tools inspect or modify simulation state and contribute structured activity records to the decision timeline.
 
-## Deterministic Allocation Algorithm
+## 🤖 Google AI Integration
 
-Priority scoring uses configurable weights (`DEFAULT_PRIORITY_WEIGHTS` in `src/lib/seed.ts`):
+RescueGrid uses the Google Gen AI SDK (`@google/genai`) for AI-assisted incident assessment.
 
-- `severityWeight`: `100` (multiplied by Critical=4, High=3, Medium=2, Low=1, plus a `+50` critical tie-breaker)
-- `requirementWeight`: `12` per required capability
-- `capabilityMatchWeight`: `30` (+ `8` specialization bonus for single-capability units)
-- `distancePenaltyWeight`: `2.5` per simulated km (`src/lib/coordinates.ts`)
-- `reassignmentCostPenalty`: `40` when reassigning a unit
+- Gemini model: `gemini-3.5-flash-lite`
+- Structured JSON response generation.
+- Server-side API integration.
+- Zod validation of AI-generated incident data.
+- Deterministic fallback when Gemini is unavailable or returns an invalid response.
 
-**Guarantees:**
-- Greedy priority-based assignment (does not claim global optimality).
-- Each exclusive resource holds at most one active assignment.
-- Unavailable and incompatible resources are strictly rejected.
-- Partial allocations and unmet capability shortages remain explicitly visible.
+Gemini is used for incident interpretation, while allocation and recovery use deterministic decision logic.
 
----
+## 🧰 Technology Stack
 
-## Setup & Local Development
+| Area | Technologies |
+|---|---|
+| Frontend | Next.js, React, TypeScript |
+| Styling | Tailwind CSS |
+| Validation | Zod |
+| AI Integration | Google Gen AI SDK, Gemini |
+| Testing | Vitest |
+| Deployment | Vercel |
+| Development Tool | Google Antigravity |
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Optional Gemini configuration (never commit `.env.local`):
-   ```bash
-   cp .env.example .env.local
-   # Add your server-side GEMINI_API_KEY in .env.local
-   ```
-   - `GEMINI_API_KEY` is read strictly server-side from `process.env.GEMINI_API_KEY` and is never exposed to browser code or returned in API responses.
-   - `/api/health` reports `{ ok: true, geminiConfigured: boolean }` without exposing credentials.
-   - If `GEMINI_API_KEY` is missing, left as a placeholder, or if the Gemini API call/schema check fails, `/api/assess-incident` automatically executes the deterministic NLP fallback and returns Zod-validated incident data (`usedGemini: false`).
-3. Run development server:
-   ```bash
-   npm run dev
-   ```
+## 🔐 Security
 
----
+Security considerations implemented in the application include:
 
-## Verification & Testing Commands
+- Gemini API credentials are read server-side.
+- Environment files are excluded from Git, with `.env.example` retained as a template.
+- Incident input is validated using Zod.
+- Gemini-generated output is validated before use.
+- API errors avoid exposing internal stack traces.
+- API responses do not intentionally expose API credentials.
+
+Never commit `.env.local` or publish API keys.
+
+## 🧪 Testing
+
+The project includes a Vitest test suite covering allocation, resource constraints, recovery behaviour, incident assessment, and API handling.
+
+Run the checks locally:
 
 ```bash
-# TypeScript strict typecheck
+npm install
 npm run typecheck
-
-# Vitest automated unit & API route tests (13 tests)
 npm test
-
-# Production build (webpack mode configured for cross-platform compatibility)
 npm run build
 ```
 
+Record the actual results after running these commands. Do not treat a successful build or test run as verified until it has been executed.
+
+## 🚀 Run Locally
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/PriyaSahu004/RescueGrid.git
+cd RescueGrid
+```
+
+### 2. Install dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure Gemini (optional)
+
+Create a `.env.local` file using `.env.example` as a reference.
+
+```env
+GEMINI_API_KEY=your_gemini_api_key
+```
+
+Keep this key private. Never commit `.env.local`.
+
+Without a valid Gemini key, the application can use its deterministic fallback for incident assessment.
+
+### 4. Start the development server
+
+```bash
+npm run dev
+```
+
+Open:
+
+```text
+http://localhost:3000
+```
+
+## ☁️ Deployment
+
+RescueGrid is deployed on Vercel.
+
+**Live Application:** https://rescuegrid-pi.vercel.app/
+
+Configure `GEMINI_API_KEY` in the Vercel project environment variables if Gemini-powered assessment is enabled in production.
+
+## 🏆 PromptWars Challenge Alignment
+
+**Selected Challenge: Challenge 1 — Autonomous Systems**
+
+PromptWars asks participants to build an AI-powered system that can execute multi-step tasks, make decisions, interact with tools, and adapt to changing circumstances.
+
+RescueGrid addresses these requirements through:
+
+- Multi-agent coordination.
+- Callable application tools.
+- Multi-step emergency response workflows.
+- Priority-based resource allocation.
+- Resource failure simulation.
+- Adaptive recovery and reassignment.
+- Allocation verification and decision history.
+
+The project demonstrates a hybrid AI-assisted autonomous workflow for emergency resource coordination.
+
 ---
 
-## Deployment (Vercel)
+**Built for PromptWars × Rungta University 2026**
 
-1. Push this repository (single branch `main`) to GitHub.
-2. Import the repository in Vercel.
-3. Add `GEMINI_API_KEY` in Vercel Project Settings → Environment Variables (optional; fallback activates automatically if omitted).
-4. Deploy with default Next.js build settings (`npm run build`).
-
----
-
-## Internal Project Quality Gate
-
-| Parameter | Implemented Features | Verification Evidence | Remaining Gaps | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **A. Code Quality** | Modular `types/`, `lib/`, `agents/`, `services/`, `components/`, strict TypeScript, zero duplicated core logic | `npm run typecheck` passed (`0` errors); `npm run build` passed | None in local codebase | **VERIFIED** |
-| **B. Security** | Server-only `GEMINI_API_KEY`, `.env*` gitignored with `!.env.example`, Zod input & LLM output validation, safe HTTP errors without stack traces | `git check-ignore` verified `.env.local` excluded; `tests/rescuegrid.test.ts` + live `/api/assess-incident` verify `400` rejection and safe fallback without exposing secrets or stack traces | Set `GEMINI_API_KEY` in Vercel Environment Variables before deploy | **VERIFIED** |
-| **C. Efficiency** | Deterministic greedy allocator (`performance.now()`), zero LLM calls for status/allocation/recovery, local simulation state | Allocator runs in `< 5 ms`; 13 tests run in `~1 s` | None | **VERIFIED** |
-| **D. Testing** | 13 Vitest specs covering all 12 required scenarios + all 11 tools & API route handler | `npm test` executed: `13 passed (13)` | Add browser E2E suite if expanding beyond MVP | **VERIFIED** |
-| **E. Accessibility** | Semantic landmarks (`header`, `nav`, `main`, `section`), skip link, focus rings, ARIA labels, text+color badges, `prefers-reduced-motion` | Inspected component markup & responsive high-contrast dark navy UI | Manual screen-reader/axe audit on live deployed URL recommended | **VERIFIED** |
-| **F. Problem Statement Alignment** | 11-step orchestrator, 4 specialized agents, 12-step Simulation Lab (incidents, failure, preemption/recovery, verification, audit history) | Verified via unit tests + live HTTP smoke tests (`/`, `/api/health`, `/api/assess-incident`) | Interactive click-through on public URL after deploy | **VERIFIED** |
-| **G. Google Services Usage** | `@google/genai` (`gemini-3.5-flash-lite`) server-side JSON extraction + Zod validation + deterministic fallback | Live `/api/assess-incident` verified `usedGemini=true`, `source="gemini"`, `validated=true`; missing & invalid key fallback verified `usedGemini=false`, `validated=true` | None locally; add `GEMINI_API_KEY` in Vercel env for live AI in production | **VERIFIED** |
+**Developed using Google Antigravity and the Google Gen AI SDK.**
